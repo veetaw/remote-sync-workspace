@@ -147,6 +147,112 @@ describe('SyncEngine with real disk, persistent state and Git', () => {
       await fs.readFile(path.join(f.remote.root, 'index.php'), 'utf8'),
     ).toBe('local');
   });
+  it('Keep Local & Upload publishes explicitly with automatic upload disabled', async () => {
+    await initial();
+    f.config.autoUpload = false;
+    await localWrite(f, 'index.php', 'local manual');
+    await remoteWrite(f, 'index.php', 'remote manual');
+    await f.engine.sync();
+    await f.engine.resolve('index.php', 'local');
+    expect(
+      await fs.readFile(path.join(f.remote.root, 'index.php'), 'utf8'),
+    ).toBe('local manual');
+    expect(f.config.autoUpload).toBe(false);
+  });
+  it('forced upload resolves a blocking conflict and resumes the ordered queue', async () => {
+    await remoteWrite(f, 'other.php', 'other baseline');
+    await initial();
+    f.config.autoUpload = false;
+    await localWrite(f, 'index.php', 'local winner');
+    await f.engine.localChange('index.php');
+    await localWrite(f, 'other.php', 'other queued');
+    await f.engine.localChange('other.php');
+    await remoteWrite(f, 'index.php', 'remote divergence');
+    await f.engine.sync(undefined, true);
+    expect(f.engine.store.state.operations[0].state).toBe('CONFLICT');
+    await f.engine.forceUpload('index.php');
+    expect(
+      await fs.readFile(path.join(f.remote.root, 'index.php'), 'utf8'),
+    ).toBe('local winner');
+    expect(
+      await fs.readFile(path.join(f.remote.root, 'other.php'), 'utf8'),
+    ).toBe('other queued');
+    expect(f.engine.store.state.operations.map((o) => o.state)).toEqual([
+      'CANCELLED',
+      'VERIFIED',
+      'VERIFIED',
+    ]);
+  });
+  it('forced upload never turns a missing local file into a remote deletion', async () => {
+    await initial();
+    await fs.unlink(path.join(f.local, 'index.php'));
+    await expect(f.engine.forceUpload('index.php')).rejects.toThrow(
+      'existing local file',
+    );
+    expect(f.engine.store.state.operations).toEqual([]);
+    expect(
+      await fs.readFile(path.join(f.remote.root, 'index.php'), 'utf8'),
+    ).toBe('<?php echo 1;');
+  });
+  it('forced upload respects pause and unsaved buffers without changing the queue', async () => {
+    await initial();
+    await localWrite(f, 'index.php', 'saved edit');
+    f.engine.paused = true;
+    await expect(f.engine.forceUpload('index.php')).rejects.toThrow('paused');
+    f.engine.paused = false;
+    f.dirty.add('index.php');
+    await expect(f.engine.forceUpload('index.php')).rejects.toThrow(
+      'dirty editor',
+    );
+    expect(f.engine.store.state.operations).toEqual([]);
+    expect(f.remote.uploads).toBe(0);
+  });
+  it('forced upload leaves matching content synchronized without transferring it', async () => {
+    await initial();
+    await f.engine.forceUpload('index.php');
+    expect(f.engine.store.state.files['index.php'].state).toBe('SYNCED');
+    expect(f.remote.uploads).toBe(0);
+  });
+  it('forced upload does not bypass an unrelated blocked operation', async () => {
+    await remoteWrite(f, 'other.php', 'other baseline');
+    await initial();
+    await localWrite(f, 'index.php', 'local divergence');
+    await remoteWrite(f, 'index.php', 'remote divergence');
+    await f.engine.localChange('index.php');
+    await localWrite(f, 'other.php', 'other local');
+    await f.engine.forceUpload('other.php');
+    expect(
+      await fs.readFile(path.join(f.remote.root, 'other.php'), 'utf8'),
+    ).toBe('other baseline');
+    expect(f.engine.store.state.files['other.php'].state).toBe('PENDING');
+    expect(f.engine.store.state.operations[0].state).toBe('CONFLICT');
+  });
+  it('forced upload preserves an interrupted transfer as uncertain', async () => {
+    await initial();
+    await localWrite(f, 'index.php', 'complete local');
+    f.remote.failUpload = true;
+    await f.engine.forceUpload('index.php');
+    expect(f.engine.store.state.operations.at(-1)?.state).toBe('UNCERTAIN');
+    expect(await fs.readFile(path.join(f.local, 'index.php'), 'utf8')).toBe(
+      'complete local',
+    );
+  });
+  it('forced upload preserves an ancestor rename and requires its recovery first', async () => {
+    await remoteWrite(f, 'tree/file.php', 'remote');
+    await f.engine.materialize('', true);
+    f.engine.paused = true;
+    await fs.rename(path.join(f.local, 'tree'), path.join(f.local, 'moved'));
+    await f.engine.rename('tree', 'moved');
+    f.engine.paused = false;
+    await expect(f.engine.forceUpload('moved/file.php')).rejects.toThrow(
+      'structural operation',
+    );
+    expect(f.engine.store.state.operations).toHaveLength(1);
+    expect(f.engine.store.state.operations[0].state).toBe('PENDING');
+    expect(
+      await fs.readFile(path.join(f.remote.root, 'tree/file.php'), 'utf8'),
+    ).toBe('remote');
+  });
   it('protects unsaved editor changes', async () => {
     await initial();
     f.dirty.add('index.php');

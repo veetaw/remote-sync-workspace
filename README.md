@@ -81,6 +81,10 @@ New files, directories, renames, moves, and deletions are propagated conservativ
 
 ## Status and recovery
 
+Unresolved conflicts stay visible in a warning-colored status bar item showing the connection and conflict count. Click it to resolve a conflict. The Explorer's Remote Sync view also shows a warning row and a **Resolve Conflict** toolbar button. These warnings include persisted conflicts after reopening the workspace and clear only when the conflicts are resolved. A conflict can block later uploads in the ordered queue.
+
+To explicitly publish a local file, use **Force Upload Local File to Remote** from the editor's upload button, the file's Explorer context menu, or the Command Palette. Confirming saves that file's unsaved edits and authorizes replacing its current remote version. The command verifies remote content before and after the upload, works with automatic upload disabled, and reports any remaining queue blocker. Explicit pause and structural-operation dependencies remain in effect. This command uploads files; it never converts a missing local file into a remote deletion.
+
 | Badge | Meaning                                                |
 | ----- | ------------------------------------------------------ |
 | None  | Online and synchronized at the last verified operation |
@@ -92,7 +96,7 @@ New files, directories, renames, moves, and deletions are propagated conservativ
 
 Select the status bar item or run **Operations and Diagnostics** to inspect a JSON snapshot of operations, attempts, controlled errors, baselines, and known remote versions. Reopen the command to refresh the snapshot. **Show Log** opens the dedicated Output Channel.
 
-**Resolve Conflict** offers Compare, Open Three Way Merge, Keep Remote, and Keep Local & Upload. Keeping the remote version preserves the local version first. Keeping the local version authorizes a newly verified baseline before the normal upload checks.
+**Resolve Conflict** offers Compare, Open Three Way Merge, Keep Remote, and Keep Local & Upload. Keeping the remote version preserves the local version first. Keeping the local version authorizes a newly verified baseline before the normal upload checks and processes the queue even when automatic upload is disabled. An explicit pause remains in effect.
 
 Three-way merges use `git merge-file --diff3` for text files up to 16 MiB per version. Review and save the separate candidate, resolve all markers, then choose **Apply Saved Candidate**. Publishing the resolved conflict requires **Keep Local & Upload**. Binary files require an explicit choice; merges are not applied automatically.
 

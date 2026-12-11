@@ -205,6 +205,12 @@ describe('real loopback protocol integrations (no user servers)', () => {
       await fs.writeFile(path.join(root, 'site/index.php'), 'remote');
       await engine.sync();
       expect(engine.store.state.files['index.php'].state).toBe('CONFLICT');
+      c.autoUpload = false;
+      await engine.forceUpload('index.php');
+      expect(await fs.readFile(path.join(root, 'site/index.php'), 'utf8')).toBe(
+        'local',
+      );
+      expect(engine.store.state.files['index.php'].state).toBe('SYNCED');
     } finally {
       await engine.close();
       await server.close();

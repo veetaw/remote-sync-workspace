@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3 — 2026-12-07
+
+- Keep unresolved conflicts visible with a warning-colored status bar, a clickable Explorer warning row, and a Resolve Conflict toolbar action.
+- Add Force Upload Local File to Remote in the editor toolbar, Explorer context menu, and Command Palette, with explicit confirmation and verified queue processing.
+- Fix Keep Local & Upload leaving files queued when automatic upload is disabled, and retain synchronized status when local and remote content already match.
+
 ## 0.1.2 — 2026-11-24
 
 - Add a browser button with per-connection website URL and optional web document root; open the published file through the default browser without saving or uploading.

@@ -43,6 +43,7 @@ const commands = {
   open: 'Connect / Open Workspace',
   test: 'Test Connection',
   sync: 'Sync Now',
+  forceUpload: 'Force Upload Local File to Remote',
   pause: 'Pause / Resume Upload',
   download: 'Download Directory / Refresh Directory',
   recursive: 'Download Recursively',
@@ -64,6 +65,8 @@ const commands = {
 const icons = {
   add: 'add',
   sync: 'sync',
+  forceUpload: 'cloud-upload',
+  resolve: 'warning',
   pause: 'debug-pause',
   settings: 'gear',
   logs: 'output',
@@ -121,6 +124,11 @@ p.contributes = {
   menus: {
     'editor/title': [
       {
+        command: 'remoteSync.forceUpload',
+        when: 'remoteSync.active && resourceScheme == file',
+        group: 'navigation@3',
+      },
+      {
         command: 'remoteSync.openInBrowser',
         when: 'remoteSync.active && resourceScheme == file',
         group: 'navigation@2',
@@ -132,6 +140,11 @@ p.contributes = {
       },
     ],
     'view/title': [
+      {
+        command: 'remoteSync.resolve',
+        when: 'view == remoteSync.status && remoteSync.active && remoteSync.hasConflicts',
+        group: 'navigation@0',
+      },
       ...['sync', 'pause', 'settings'].map((id) => ({
         command: `remoteSync.${id}`,
         when: 'view == remoteSync.status && remoteSync.active',
@@ -151,6 +164,7 @@ p.contributes = {
       }),
     ),
     'explorer/context': [
+      'forceUpload',
       'download',
       'recursive',
       'compare',
@@ -158,7 +172,7 @@ p.contributes = {
       'history',
     ].map((id) => ({
       command: `remoteSync.${id}`,
-      when: 'remoteSync.active && resourceScheme == file',
+      when: `remoteSync.active && resourceScheme == file${id === 'forceUpload' ? ' && !explorerResourceIsFolder' : ''}`,
       group: 'remoteSync',
     })),
   },

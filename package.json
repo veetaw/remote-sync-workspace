@@ -1,6 +1,6 @@
 {
   "name": "remote-sync-workspace",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Persistent local FTP, FTPS and SFTP workspaces with verified synchronization and recoverable history.",
   "main": "./dist/extension.js",
   "scripts": {
@@ -110,6 +110,11 @@
         "icon": "$(sync)"
       },
       {
+        "command": "remoteSync.forceUpload",
+        "title": "Remote Sync: Force Upload Local File to Remote",
+        "icon": "$(cloud-upload)"
+      },
+      {
         "command": "remoteSync.pause",
         "title": "Remote Sync: Pause / Resume Upload",
         "icon": "$(debug-pause)"
@@ -140,7 +145,8 @@
       },
       {
         "command": "remoteSync.resolve",
-        "title": "Remote Sync: Resolve Conflict"
+        "title": "Remote Sync: Resolve Conflict",
+        "icon": "$(warning)"
       },
       {
         "command": "remoteSync.compare",
@@ -261,6 +267,11 @@
     "menus": {
       "editor/title": [
         {
+          "command": "remoteSync.forceUpload",
+          "when": "remoteSync.active && resourceScheme == file",
+          "group": "navigation@3"
+        },
+        {
           "command": "remoteSync.openInBrowser",
           "when": "remoteSync.active && resourceScheme == file",
           "group": "navigation@2"
@@ -313,6 +324,11 @@
       ],
       "view/title": [
         {
+          "command": "remoteSync.resolve",
+          "when": "view == remoteSync.status && remoteSync.active && remoteSync.hasConflicts",
+          "group": "navigation@0"
+        },
+        {
           "command": "remoteSync.sync",
           "when": "view == remoteSync.status && remoteSync.active",
           "group": "navigation"
@@ -361,6 +377,11 @@
         }
       ],
       "explorer/context": [
+        {
+          "command": "remoteSync.forceUpload",
+          "when": "remoteSync.active && resourceScheme == file && !explorerResourceIsFolder",
+          "group": "remoteSync"
+        },
         {
           "command": "remoteSync.download",
           "when": "remoteSync.active && resourceScheme == file",

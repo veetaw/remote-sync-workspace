@@ -300,6 +300,13 @@ export async function run(): Promise<void> {
     await fs.writeFile(path.join(remote, 'site/new.php'), 'remote divergence');
     await vscode.commands.executeCommand('remoteSync.sync');
     assert.equal(api.state()!.files['new.php'].state, 'CONFLICT');
+    assert.ok(
+      api
+        .views()
+        .compact.some(
+          (label) => label.includes('conflict') && label.includes('resolve'),
+        ),
+    );
     await vscode.commands.executeCommand('remoteSync.operations');
     assert.ok(
       vscode.workspace.textDocuments.some(
@@ -314,6 +321,7 @@ export async function run(): Promise<void> {
       'remoteSync.entire',
       'remoteSync.history',
       'remoteSync.resolve',
+      'remoteSync.forceUpload',
       'remoteSync.test',
     ])
       assert.ok(commands.includes(command));
@@ -361,6 +369,7 @@ export async function run(): Promise<void> {
             'native delete',
             'manual sync',
             'conflict protection',
+            'persistent actionable conflict row',
             'diagnostics',
             'command registration',
             'dedicated Activity Bar container and icon',

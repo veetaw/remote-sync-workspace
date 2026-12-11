@@ -1057,38 +1057,75 @@ export class SyncEngine {
     });
   }
   resolve(p: string, choice: 'remote' | 'local'): Promise<void> {
-    return this.serial.run(async () => {
-      this.allowed(p);
-      if (this.hooks.dirty(p))
-        throw new SyncError(
-          'SAFETY',
-          'Save or close the dirty editor before resolving',
-        );
-      const remote = await this.remoteVersion(p);
-      const local = await hashFile(await localPath(this.config.localRoot, p));
-      if (local) {
-        await this.store.capture(await localPath(this.config.localRoot, p));
-        await this.history.snapshot(p, 'CONFLICT_RESOLUTION');
+    return this.serial.run(() => this.resolveInternal(p, choice));
+  }
+  forceUpload(p: string): Promise<void> {
+    return this.serial.run(() => this.resolveInternal(p, 'local', true));
+  }
+  private async resolveInternal(
+    p: string,
+    choice: 'remote' | 'local',
+    uploadOnly = false,
+  ): Promise<void> {
+    this.allowed(p);
+    if (uploadOnly && this.paused)
+      throw new SyncError(
+        'SAFETY',
+        'Uploads are paused. Resume Upload before forcing an upload.',
+      );
+    if (this.hooks.dirty(p))
+      throw new SyncError(
+        'SAFETY',
+        'Save or close the dirty editor before resolving',
+      );
+    const local = await hashFile(await localPath(this.config.localRoot, p));
+    if (uploadOnly && local === null)
+      throw new SyncError(
+        'SAFETY',
+        'Force Upload requires an existing local file; no remote deletion was queued.',
+      );
+    if (
+      uploadOnly &&
+      this.store.state.operations.some(
+        (op) =>
+          !terminal(op.state) &&
+          !['upload', 'delete'].includes(op.type) &&
+          [op.path, op.destination].some(
+            (target) =>
+              target &&
+              (target === p ||
+                p.startsWith(`${target}/`) ||
+                target.startsWith(`${p}/`)),
+          ),
+      )
+    )
+      throw new SyncError(
+        'SAFETY',
+        'A pending structural operation affects this file. Recover / Abandon Blocked Operation before forcing an upload.',
+      );
+    const remote = await this.remoteVersion(p);
+    if (local) {
+      await this.store.capture(await localPath(this.config.localRoot, p));
+      await this.history.snapshot(p, 'CONFLICT_RESOLUTION');
+    }
+    // Explicit selection authorizes a freshly checked baseline, never a blind retry.
+    for (const op of this.store.state.operations)
+      if (op.path === p && !terminal(op.state)) {
+        op.state = 'CANCELLED';
+        op.error =
+          'Superseded by explicit conflict resolution; original operation not declared successful';
       }
-      // Explicit selection authorizes a freshly checked baseline, never a blind retry.
-      for (const op of this.store.state.operations)
-        if (op.path === p && !terminal(op.state)) {
-          op.state = 'CANCELLED';
-          op.error =
-            'Superseded by explicit conflict resolution; original operation not declared successful';
-        }
-      if (choice === 'remote') await this.applyRemote(p, remote, local, true);
-      else {
-        this.store.state.files[p] = {
-          baseline: remote,
-          remote,
-          state: 'PENDING',
-        };
-        await this.enqueueUploadOrDelete(p, local);
-      }
-      await this.persist();
-      await this.drainInternal();
-    });
+    if (choice === 'remote') await this.applyRemote(p, remote, local, true);
+    else {
+      this.store.state.files[p] = {
+        baseline: remote,
+        remote,
+        state: local === remote ? 'SYNCED' : 'PENDING',
+      };
+      await this.enqueueUploadOrDelete(p, local);
+    }
+    await this.persist();
+    await this.drainInternal(choice === 'local');
   }
   async conflictVersions(
     p: string,

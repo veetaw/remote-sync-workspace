@@ -422,6 +422,52 @@ export async function activate(
       await current.drain();
     }
   });
+  register('forceUpload', async (uri) => {
+    const current = active();
+    const p = await selectPath(uri instanceof vscode.Uri ? uri : undefined);
+    if (!p) return;
+    const target = await localPath(current.config.localRoot, p);
+    if (!(await fs.stat(target)).isFile())
+      throw new SyncError('SAFETY', 'Select a local file to upload.');
+    if (
+      !(await confirm(
+        `Upload the local version of ${p} to ${current.config.name}? This replaces the remote file even if it has changed. Unsaved edits in this file will be saved first. The ordered queue will then be processed.`,
+      ))
+    )
+      return;
+    const document = vscode.workspace.textDocuments.find(
+      (d) =>
+        d.uri.scheme === 'file' &&
+        path.resolve(d.uri.fsPath) === path.resolve(target),
+    );
+    if (document?.isDirty && !(await document.save()))
+      throw new SyncError(
+        'SAFETY',
+        'The file could not be saved; forced upload cancelled.',
+      );
+    await progress(`Uploading local file: ${p}`, async () =>
+      current.forceUpload(p),
+    );
+    const record = current.store.state.files[p];
+    if (record?.state === 'SYNCED') {
+      void vscode.window.showInformationMessage(
+        `Remote Sync: ${p} matches the verified remote content.`,
+      );
+    } else {
+      const blocked = current.store.state.operations.find(
+        (o) => !terminal(o.state),
+      );
+      void vscode.window
+        .showWarningMessage(
+          `Remote Sync: ${p} has not been uploaded. ${blocked ? `Queue blocked by ${blocked.state} ${blocked.type}: ${blocked.path}.` : 'Check operations and diagnostics.'}`,
+          'Diagnostics',
+        )
+        .then((action) => {
+          if (action)
+            void vscode.commands.executeCommand('remoteSync.operations');
+        });
+    }
+  });
   for (const command of ['download', 'recursive', 'entire'])
     register(command, async (uri) => {
       const current = active();
