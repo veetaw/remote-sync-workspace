@@ -123,13 +123,7 @@ export async function run(): Promise<void> {
     assert.ok(api.views().compact.includes(c.name));
     assert.ok(!api.views().compact.includes('Other saved connection'));
     assert.equal(api.views().connections.length, 2);
-    for (const section of [
-      'Server',
-      'Local workspace',
-      'Synchronization',
-      'Current activity',
-      'Actions',
-    ])
+    for (const section of ['Sync Now', 'Pause Upload', 'Tools', 'Settings'])
       assert.ok(api.views().sections.includes(section));
     await vscode.commands.executeCommand('remoteSync.connections');
     assert.equal(
@@ -300,14 +294,19 @@ export async function run(): Promise<void> {
     await fs.writeFile(path.join(remote, 'site/new.php'), 'remote divergence');
     await vscode.commands.executeCommand('remoteSync.sync');
     assert.equal(api.state()!.files['new.php'].state, 'CONFLICT');
-    assert.ok(
-      api
-        .views()
-        .compact.some(
-          (label) => label.includes('conflict') && label.includes('resolve'),
-        ),
-    );
+    assert.ok(api.views().issues.includes('new.php'));
+    assert.ok(api.views().activity.includes('Needs attention'));
+    const jsonBefore = vscode.workspace.textDocuments.filter(
+      (d) => d.languageId === 'json',
+    ).length;
     await vscode.commands.executeCommand('remoteSync.operations');
+    assert.equal(
+      vscode.workspace.textDocuments.filter((d) => d.languageId === 'json')
+        .length,
+      jsonBefore,
+    );
+    assert.ok(api.views().activity.includes('Recent activity'));
+    await vscode.commands.executeCommand('remoteSync.diagnostics');
     assert.ok(
       vscode.workspace.textDocuments.some(
         (d) =>
@@ -322,6 +321,8 @@ export async function run(): Promise<void> {
       'remoteSync.history',
       'remoteSync.resolve',
       'remoteSync.forceUpload',
+      'remoteSync.keepRemote',
+      'remoteSync.diagnostics',
       'remoteSync.test',
     ])
       assert.ok(commands.includes(command));
@@ -369,7 +370,8 @@ export async function run(): Promise<void> {
             'native delete',
             'manual sync',
             'conflict protection',
-            'persistent actionable conflict row',
+            'operational sidebar with collapsed settings',
+            'activity view lists conflict files and transfer history without opening JSON',
             'diagnostics',
             'command registration',
             'dedicated Activity Bar container and icon',

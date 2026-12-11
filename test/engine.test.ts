@@ -253,6 +253,25 @@ describe('SyncEngine with real disk, persistent state and Git', () => {
       await fs.readFile(path.join(f.remote.root, 'tree/file.php'), 'utf8'),
     ).toBe('remote');
   });
+  it('Keep Remote restores a missing local file after a failed deletion and cancels that deletion', async () => {
+    await initial();
+    await fs.unlink(path.join(f.local, 'index.php'));
+    f.remote.failList = true;
+    await f.engine.localChange('index.php', 'delete');
+    expect(f.engine.store.state.operations.at(-1)?.state).toBe('FAILED');
+    f.remote.failList = false;
+    f.engine.paused = true;
+    await f.engine.resolve('index.php', 'remote');
+    expect(await fs.readFile(path.join(f.local, 'index.php'), 'utf8')).toBe(
+      '<?php echo 1;',
+    );
+    expect(
+      await fs.readFile(path.join(f.remote.root, 'index.php'), 'utf8'),
+    ).toBe('<?php echo 1;');
+    expect(f.engine.store.state.operations.at(-1)?.state).toBe('CANCELLED');
+    expect(f.engine.store.state.files['index.php'].state).toBe('SYNCED');
+    expect(f.engine.paused).toBe(true);
+  });
   it('protects unsaved editor changes', async () => {
     await initial();
     f.dirty.add('index.php');

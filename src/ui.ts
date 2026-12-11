@@ -34,13 +34,16 @@ export class WorkspaceView
       engine?.store.state?.operations.filter((o) => !terminal(o.state))
         .length ?? 0;
     const conflicts = this.conflicts();
-    const warning = conflicts.length > 0;
-    if (this.hasConflicts !== warning) {
-      this.hasConflicts = warning;
+    const errors = this.errors();
+    const problems = [...new Set([...conflicts, ...errors])];
+    const warning = problems.length > 0;
+    const hasConflicts = conflicts.length > 0;
+    if (this.hasConflicts !== hasConflicts) {
+      this.hasConflicts = hasConflicts;
       void vscode.commands.executeCommand(
         'setContext',
         'remoteSync.hasConflicts',
-        warning,
+        hasConflicts,
       );
     }
     this.status.backgroundColor = warning
@@ -51,18 +54,16 @@ export class WorkspaceView
       : undefined;
     this.status.text =
       engine && warning
-        ? `$(warning) ${engine.config.name}: ${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'} · ${pending} queued`
+        ? `$(warning) ${engine.config.name}: ${[conflicts.length ? `${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'}` : '', errors.length ? `${errors.length} error${errors.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')} · ${pending} queued`
         : engine
           ? `$(cloud) ${engine.config.name}: ${engine.paused ? 'Paused' : engine.connection.status} · ${pending}`
           : '$(server) Remote Sync';
-    this.status.command = warning
-      ? 'remoteSync.resolve'
-      : engine
-        ? 'remoteSync.operations'
-        : 'workbench.view.extension.remoteSync';
+    this.status.command = engine
+      ? 'remoteSync.operations'
+      : 'workbench.view.extension.remoteSync';
     this.status.tooltip = warning
-      ? `Synchronization needs attention. Click to resolve conflicts.\n${conflicts.slice(0, 5).join('\n')}${conflicts.length > 5 ? '\n…' : ''}\nQueued uploads may be blocked until conflicts are resolved.`
-      : 'Remote Sync Workspace — click for operations and diagnostics';
+      ? `Synchronization needs attention. Click to view affected files and resolution actions.\n${problems.slice(0, 5).join('\n')}${problems.length > 5 ? '\n…' : ''}\nQueued uploads may be blocked until these issues are resolved.`
+      : 'Remote Sync Workspace — click to view sync activity';
     this.status.accessibilityInformation = {
       label: this.status.text.replace(/\$\([^)]+\)/g, '').trim(),
     };
@@ -71,6 +72,19 @@ export class WorkspaceView
     return Object.entries(this.engine?.store.state?.files ?? {})
       .filter(([, file]) => file.state === 'CONFLICT')
       .map(([file]) => file);
+  }
+  private errors(): string[] {
+    const state = this.engine?.store.state;
+    return [
+      ...new Set([
+        ...Object.entries(state?.files ?? {})
+          .filter(([, file]) => file.state === 'ERROR')
+          .map(([file]) => file),
+        ...(state?.operations ?? [])
+          .filter((op) => op.state === 'FAILED' || op.state === 'UNCERTAIN')
+          .map((op) => op.path),
+      ]),
+    ];
   }
   getTreeItem(item: vscode.TreeItem): vscode.TreeItem {
     return item;
@@ -81,6 +95,8 @@ export class WorkspaceView
     const state = engine.store.state;
     const operations = state?.operations ?? [];
     const conflicts = this.conflicts();
+    const errors = this.errors();
+    const problems = [...new Set([...conflicts, ...errors])];
     return [
       [
         engine.config.name,
@@ -88,24 +104,31 @@ export class WorkspaceView
         'remoteSync.settings',
       ],
       [
-        conflicts.length
-          ? `${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'} — click to resolve`
-          : 'Activity',
-        `${operations.filter((o) => !terminal(o.state)).length} queued · ${operations.filter((o) => o.state === 'FAILED' || o.state === 'UNCERTAIN').length} errors · ${Object.values(state?.files ?? {}).filter((r) => r.state === 'CONFLICT').length} conflicts`,
-        conflicts.length ? 'remoteSync.resolve' : 'remoteSync.operations',
+        'Activity',
+        `${operations.filter((o) => !terminal(o.state)).length} queued · ${errors.length} errors · ${conflicts.length} conflicts${
+          problems.length
+            ? ` · ${problems
+                .slice(0, 2)
+                .map((file) => path.posix.basename(file))
+                .join(
+                  ', ',
+                )}${problems.length > 2 ? ` +${problems.length - 2}` : ''}`
+            : ''
+        }`,
+        'remoteSync.operations',
       ],
     ].map(([label, description, command]) => {
       const item = new vscode.TreeItem(label);
       item.description = description;
       item.command = { command, title: label };
-      if (command === 'remoteSync.resolve')
+      if (command === 'remoteSync.operations' && problems.length)
         item.iconPath = new vscode.ThemeIcon(
           'warning',
           new vscode.ThemeColor('list.warningForeground'),
         );
       item.tooltip = `${label}: ${description}\nUploads: ${engine.paused ? 'Paused' : engine.config.autoUpload ? 'Automatic' : 'Manual'}\nLast sync: ${state?.lastSync ? new Date(state.lastSync).toLocaleString() : 'Not yet'}`;
-      if (command === 'remoteSync.resolve')
-        item.tooltip += `\nQueued uploads may be blocked. Click to choose a resolution.\n${conflicts.slice(0, 5).join('\n')}`;
+      if (command === 'remoteSync.operations')
+        item.tooltip += `\nClick to view activity, affected files and resolution actions.${problems.length ? `\n${problems.slice(0, 5).join('\n')}` : ''}`;
       return item;
     });
   }

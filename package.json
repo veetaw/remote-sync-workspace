@@ -1,6 +1,6 @@
 {
   "name": "remote-sync-workspace",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Persistent local FTP, FTPS and SFTP workspaces with verified synchronization and recoverable history.",
   "main": "./dist/extension.js",
   "scripts": {
@@ -133,7 +133,21 @@
       },
       {
         "command": "remoteSync.operations",
-        "title": "Remote Sync: Operations and Diagnostics"
+        "title": "Remote Sync: Show Sync Activity",
+        "icon": "$(history)"
+      },
+      {
+        "command": "remoteSync.diagnostics",
+        "title": "Remote Sync: Show Technical Diagnostics (JSON)"
+      },
+      {
+        "command": "remoteSync.moreActivity",
+        "title": "Remote Sync: Show Older Sync Activity"
+      },
+      {
+        "command": "remoteSync.keepRemote",
+        "title": "Remote Sync: Keep Remote / Restore Local File",
+        "icon": "$(cloud-download)"
       },
       {
         "command": "remoteSync.recover",
@@ -246,6 +260,12 @@
           "id": "remoteSync.connectionsView",
           "name": "Connections",
           "contextualTitle": "Remote Sync Connections"
+        },
+        {
+          "id": "remoteSync.activityView",
+          "name": "Activity",
+          "contextualTitle": "Synchronization Activity",
+          "when": "remoteSync.active"
         }
       ],
       "explorer": [
@@ -363,17 +383,32 @@
         {
           "command": "remoteSync.test",
           "when": "view == remoteSync.connectionsView && viewItem == remoteSync.connection",
-          "group": "inline@1"
+          "group": "remoteSync"
         },
         {
           "command": "remoteSync.edit",
           "when": "view == remoteSync.connectionsView && viewItem == remoteSync.connection",
-          "group": "inline@2"
+          "group": "remoteSync"
         },
         {
           "command": "remoteSync.remove",
           "when": "view == remoteSync.connectionsView && viewItem == remoteSync.connection",
           "group": "remoteSync"
+        },
+        {
+          "command": "remoteSync.keepRemote",
+          "when": "(view == remoteSync.connectionsView || view == remoteSync.activityView) && (viewItem == remoteSync.issueFile || viewItem == remoteSync.deletedIssueFile)",
+          "group": "inline@0"
+        },
+        {
+          "command": "remoteSync.forceUpload",
+          "when": "(view == remoteSync.connectionsView || view == remoteSync.activityView) && viewItem == remoteSync.issueFile",
+          "group": "inline@1"
+        },
+        {
+          "command": "remoteSync.compare",
+          "when": "(view == remoteSync.connectionsView || view == remoteSync.activityView) && viewItem == remoteSync.issueFile",
+          "group": "inline@2"
         }
       ],
       "explorer/context": [

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.4 — 2026-12-11
+
+- Put Sync Now, Pause / Resume Upload, and affected files first in the connection sidebar; keep infrequently changed settings collapsed.
+- Replace the default raw JSON report with a native Activity view showing status icons, filenames, operation times, queue blockers, and retained transfer history.
+- Add direct Keep Remote and Keep Local actions for problem files, including restoring a missing local file after a failed deletion.
+- Show affected filenames in the compact Explorer view and keep raw JSON available only through Technical Diagnostics.
+
 ## 0.1.3 — 2026-12-07
 
 - Keep unresolved conflicts visible with a warning-colored status bar, a clickable Explorer warning row, and a Resolve Conflict toolbar action.

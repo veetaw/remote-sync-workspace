@@ -23,7 +23,7 @@ The code supports Windows, macOS, and Linux. Historical verification was perform
 
 ## Install
 
-Until the extension is published, build or obtain a VSIX package. In VS Code, open **Extensions → … → Install from VSIX…** and select it. To build from source, see [Development](DEVELOPMENT.md).
+Install [Remote Sync Workspace from Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=veetaw.remote-sync-workspace). You can also install a VSIX through **Extensions → … → Install from VSIX…**. To build from source, see [Development](DEVELOPMENT.md).
 
 ## Connect to a project
 
@@ -35,7 +35,7 @@ Until the extension is published, build or obtain a VSIX package. In VS Code, op
 
 Plain FTP transmits credentials and content without encryption. Prefer SFTP or FTPS. Explicit FTPS validates TLS certificates; use the connection's `caFile` setting for a private CA. Implicit FTPS, jump hosts, SSH agent, and interactive authentication are not supported.
 
-Each connection has a persistent local workspace. The Activity Bar view lists all saved connections, with expandable settings and actions. The compact **Remote Sync** view in Explorer appears only when a connection is active; its toolbar provides **Sync Now**, **Pause / Resume Upload**, and **Connection Settings**.
+Each connection has a persistent local workspace. The Activity Bar view lists all saved connections. The active connection puts **Sync Now**, **Pause / Resume Upload**, affected files, and the queue first; connection details are tucked into collapsed **Settings**. Advanced troubleshooting and project downloads are under **Tools**. The compact **Remote Sync** view in Explorer appears only when a connection is active.
 
 ## Download files
 
@@ -81,7 +81,9 @@ New files, directories, renames, moves, and deletions are propagated conservativ
 
 ## Status and recovery
 
-Unresolved conflicts stay visible in a warning-colored status bar item showing the connection and conflict count. Click it to resolve a conflict. The Explorer's Remote Sync view also shows a warning row and a **Resolve Conflict** toolbar button. These warnings include persisted conflicts after reopening the workspace and clear only when the conflicts are resolved. A conflict can block later uploads in the ordered queue.
+Unresolved conflicts and errors stay visible in a warning-colored status bar item. The compact Explorer **Activity** row shows counts and affected filenames. Clicking either opens the native **Activity** view, with **Needs attention**, **Queue**, and **Recent activity** groups. Status icons distinguish verified transfers, errors, conflicts, uncertain results, queued work, and cancelled operations. Expand an event to see its complete path, operation, stored timestamp, and reason. Older retained events are available through **Show older activity**. Existing conflicts remain visible after reopening the workspace. A blocked operation can stop later uploads in the ordered queue.
+
+Expand a problem file to choose **Keep Remote**, **Keep Local & Upload**, compare versions, or open file history. **Keep Remote** cancels the file's pending upload/deletion and restores the current remote content, including when the file is absent locally. Pending deletion problems offer remote recovery and file history; structural failures lead to their own recovery action. Unsaved editor changes must be saved or closed before remote recovery.
 
 To explicitly publish a local file, use **Force Upload Local File to Remote** from the editor's upload button, the file's Explorer context menu, or the Command Palette. Confirming saves that file's unsaved edits and authorizes replacing its current remote version. The command verifies remote content before and after the upload, works with automatic upload disabled, and reports any remaining queue blocker. Explicit pause and structural-operation dependencies remain in effect. This command uploads files; it never converts a missing local file into a remote deletion.
 
@@ -94,7 +96,7 @@ To explicitly publish a local file, use **Force Upload Local File to Remote** fr
 | `C`   | Conflict requiring resolution                          |
 | `○`   | Offline; only the last known baseline is available     |
 
-Select the status bar item or run **Operations and Diagnostics** to inspect a JSON snapshot of operations, attempts, controlled errors, baselines, and known remote versions. Reopen the command to refresh the snapshot. **Show Log** opens the dedicated Output Channel.
+Run **Show Sync Activity** for the readable transfer history. **Show Technical Diagnostics (JSON)** remains available under **Tools** for advanced troubleshooting and includes attempts, controlled errors, baselines, and known remote versions. Reopen that command to refresh the snapshot. **Show Log** opens the dedicated Output Channel.
 
 **Resolve Conflict** offers Compare, Open Three Way Merge, Keep Remote, and Keep Local & Upload. Keeping the remote version preserves the local version first. Keeping the local version authorizes a newly verified baseline before the normal upload checks and processes the queue even when automatic upload is disabled. An explicit pause remains in effect.
 

@@ -48,7 +48,10 @@ const commands = {
   download: 'Download Directory / Refresh Directory',
   recursive: 'Download Recursively',
   entire: 'Download Entire Project for Indexing',
-  operations: 'Operations and Diagnostics',
+  operations: 'Show Sync Activity',
+  diagnostics: 'Show Technical Diagnostics (JSON)',
+  moreActivity: 'Show Older Sync Activity',
+  keepRemote: 'Keep Remote / Restore Local File',
   recover: 'Recover / Abandon Blocked Operation',
   retry: 'Retry Failed Operations',
   resolve: 'Resolve Conflict',
@@ -67,6 +70,8 @@ const icons = {
   sync: 'sync',
   forceUpload: 'cloud-upload',
   resolve: 'warning',
+  keepRemote: 'cloud-download',
+  operations: 'history',
   pause: 'debug-pause',
   settings: 'gear',
   logs: 'output',
@@ -102,6 +107,12 @@ p.contributes = {
         id: 'remoteSync.connectionsView',
         name: 'Connections',
         contextualTitle: 'Remote Sync Connections',
+      },
+      {
+        id: 'remoteSync.activityView',
+        name: 'Activity',
+        contextualTitle: 'Synchronization Activity',
+        when: 'remoteSync.active',
       },
     ],
     explorer: [
@@ -156,13 +167,18 @@ p.contributes = {
         group: 'navigation',
       })),
     ],
-    'view/item/context': ['open', 'test', 'edit', 'remove'].map(
-      (id, index) => ({
+    'view/item/context': [
+      ...['open', 'test', 'edit', 'remove'].map((id, index) => ({
         command: `remoteSync.${id}`,
         when: 'view == remoteSync.connectionsView && viewItem == remoteSync.connection',
-        group: index < 3 ? `inline@${index}` : 'remoteSync',
-      }),
-    ),
+        group: index === 0 ? `inline@${index}` : 'remoteSync',
+      })),
+      ...['keepRemote', 'forceUpload', 'compare'].map((id, index) => ({
+        command: `remoteSync.${id}`,
+        when: `(view == remoteSync.connectionsView || view == remoteSync.activityView) && ${id === 'keepRemote' ? '(viewItem == remoteSync.issueFile || viewItem == remoteSync.deletedIssueFile)' : 'viewItem == remoteSync.issueFile'}`,
+        group: `inline@${index}`,
+      })),
+    ],
     'explorer/context': [
       'forceUpload',
       'download',

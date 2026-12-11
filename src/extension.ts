@@ -8,7 +8,8 @@ import { Connection, Credentials, State, SyncError, terminal } from './types';
 import { SyncEngine } from './engine';
 import { LocalWatcher } from './watcher';
 import { WorkspaceView } from './ui';
-import { ConnectionsView } from './connection-view';
+import { ConnectionItem, ConnectionsView } from './connection-view';
+import { ActivityView } from './activity-view';
 import { localPath, relativePath } from './safety';
 import { mergeCandidate } from './conflicts';
 import { ActiveFileIndicator } from './active-file';
@@ -21,7 +22,13 @@ export interface TestApi {
   configure(c: Connection, credentials: Credentials): Promise<void>;
   state(): State | undefined;
   close(): Promise<void>;
-  views(): { compact: string[]; connections: string[]; sections: string[] };
+  views(): {
+    compact: string[];
+    connections: string[];
+    sections: string[];
+    activity: string[];
+    issues: string[];
+  };
   fileStatus(): string;
   browserUrls(): string[];
 }
@@ -44,17 +51,24 @@ export async function activate(
     () => connections.all(),
     () => view.engine,
   );
+  const activityView = new ActivityView(() => view.engine, connectionsView);
   context.subscriptions.push(
     output,
     view,
     fileIndicator,
     connectionsView,
+    activityView,
+    vscode.window.registerTreeDataProvider(
+      'remoteSync.activityView',
+      activityView,
+    ),
     vscode.window.registerTreeDataProvider(
       'remoteSync.connectionsView',
       connectionsView,
     ),
     view.onDidChangeTreeData(() => {
       connectionsView.update();
+      activityView.update();
       fileIndicator.refresh();
       void vscode.commands.executeCommand(
         'setContext',
@@ -251,6 +265,22 @@ export async function activate(
       title: 'Choose a file',
     });
   };
+  const commandUri = (value: unknown): vscode.Uri | undefined => {
+    if (value instanceof vscode.Uri) return value;
+    if (value instanceof ConnectionItem && value.filePath) {
+      const current = active();
+      if (value.connectionId !== current.config.id)
+        throw new SyncError(
+          'SAFETY',
+          'This activity belongs to another connection.',
+        );
+      relativePath(value.filePath);
+      return vscode.Uri.file(
+        path.join(current.config.localRoot, value.filePath),
+      );
+    }
+    return undefined;
+  };
   const register = (
     id: string,
     action: (...args: unknown[]) => Promise<unknown>,
@@ -424,7 +454,7 @@ export async function activate(
   });
   register('forceUpload', async (uri) => {
     const current = active();
-    const p = await selectPath(uri instanceof vscode.Uri ? uri : undefined);
+    const p = await selectPath(commandUri(uri));
     if (!p) return;
     const target = await localPath(current.config.localRoot, p);
     if (!(await fs.stat(target)).isFile())
@@ -486,18 +516,39 @@ export async function activate(
       );
     });
   register('retry', async () => active().retryFailed());
-  register('recover', async () => {
+  register('recover', async (item) => {
     const current = active();
-    const selected = await vscode.window.showQuickPick(
-      current.store.state.operations
-        .filter((o) => !terminal(o.state))
-        .map((o) => ({
-          label: `${o.state} ${o.type} ${o.path}`,
-          description: o.error,
-          op: o,
-        })),
-      { title: 'Recover blocked operation' },
-    );
+    if (
+      item instanceof ConnectionItem &&
+      item.connectionId !== current.config.id
+    )
+      throw new SyncError(
+        'SAFETY',
+        'This activity belongs to another connection.',
+      );
+    const requested =
+      item instanceof ConnectionItem && item.operationId
+        ? current.store.state.operations.find(
+            (op) => op.id === item.operationId && !terminal(op.state),
+          )
+        : undefined;
+    if (item instanceof ConnectionItem && item.operationId && !requested)
+      return;
+    const selected = requested
+      ? {
+          label: `${requested.state} ${requested.type} ${requested.path}`,
+          op: requested,
+        }
+      : await vscode.window.showQuickPick(
+          current.store.state.operations
+            .filter((o) => !terminal(o.state))
+            .map((o) => ({
+              label: `${o.state} ${o.type} ${o.path}`,
+              description: o.error,
+              op: o,
+            })),
+          { title: 'Recover blocked operation' },
+        );
     if (!selected) return;
     const action = await vscode.window.showQuickPick(
       [
@@ -514,6 +565,12 @@ export async function activate(
   });
   register('logs', async () => output.show());
   register('operations', async () => {
+    active();
+    await vscode.commands.executeCommand('workbench.view.extension.remoteSync');
+    await vscode.commands.executeCommand('remoteSync.activityView.focus');
+  });
+  register('moreActivity', async () => activityView.showMore());
+  register('diagnostics', async () => {
     const current = active();
     const report = {
       connection: {
@@ -535,7 +592,7 @@ export async function activate(
   });
   register('compare', async (uri) => {
     const current = active();
-    const p = await selectPath(uri instanceof vscode.Uri ? uri : undefined);
+    const p = await selectPath(commandUri(uri));
     if (!p) return;
     const versions = await current.conflictVersions(p);
     if (!versions.remote)
@@ -594,17 +651,35 @@ export async function activate(
       await current.restore(p, candidate);
     }
   });
+  register('keepRemote', async (uri) => {
+    const current = active();
+    const p = await selectPath(commandUri(uri));
+    if (!p) return;
+    if (
+      !(await confirm(
+        `Keep the current remote version of ${p}? This restores it locally and cancels pending local uploads or deletions for this file. Saved local content is preserved in history.`,
+      ))
+    )
+      return;
+    await progress(`Restoring remote file: ${p}`, async () =>
+      current.resolve(p, 'remote'),
+    );
+    if (current.store.state.files[p]?.state === 'SYNCED')
+      void vscode.window.showInformationMessage(
+        `Remote Sync: kept the remote version of ${p}.`,
+      );
+  });
   register('resolve', async (uri) => {
     const current = active();
-    const p =
-      uri instanceof vscode.Uri
-        ? await selectPath(uri)
-        : await vscode.window.showQuickPick(
-            Object.entries(current.store.state.files)
-              .filter(([, r]) => r.state === 'CONFLICT' || r.state === 'ERROR')
-              .map(([p]) => p),
-            { title: 'Choose conflict / uncertain file' },
-          );
+    const targetUri = commandUri(uri);
+    const p = targetUri
+      ? await selectPath(targetUri)
+      : await vscode.window.showQuickPick(
+          Object.entries(current.store.state.files)
+            .filter(([, r]) => r.state === 'CONFLICT' || r.state === 'ERROR')
+            .map(([p]) => p),
+          { title: 'Choose conflict / uncertain file' },
+        );
     if (!p) return;
     const action = await vscode.window.showQuickPick(
       ['Compare', 'Open Three Way Merge', 'Keep Remote', 'Keep Local & Upload'],
@@ -799,6 +874,14 @@ export async function activate(
       fileStatus: () => fileIndicator.state,
       browserUrls: () => [...browserUrls],
       views: () => ({
+        activity: activityView.getChildren().map((item) => String(item.label)),
+        issues: engine
+          ? connectionsView
+              .getChildren(
+                new ConnectionItem('', engine.config.id, 'Needs attention'),
+              )
+              .map((item) => String(item.label))
+          : [],
         compact: view.getChildren().map((item) => String(item.label)),
         connections: connectionsView
           .getChildren()
